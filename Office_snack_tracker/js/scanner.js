@@ -1,12 +1,13 @@
 /* ========================================
    SCANNER MODULE — webcam barcode scanning
+   Always-on continuous scanning, auto-starts on page load.
    ======================================== */
 
 const Scanner = (() => {
     let html5QrCode = null;
     let isScanning = false;
     let scanCooldown = false;
-    const COOLDOWN_MS = 2000;
+    const COOLDOWN_MS = 1500; // 1.5s between scans to prevent double-scans
 
     // ---------- Elements ----------
     const btnStart = document.getElementById('btn-start-scanner');
@@ -21,47 +22,146 @@ const Scanner = (() => {
 
     // ---------- Init ----------
     function init() {
-        btnStart?.addEventListener('click', startScanner);
-        btnStop?.addEventListener('click', stopScanner);
+        // Hide start button — scanner auto-starts
+        if (btnStart) btnStart.style.display = 'none';
+        if (btnStop) btnStop.style.display = 'none';
+
         btnManual?.addEventListener('click', handleManualScan);
         manualInput?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') handleManualScan();
         });
+
+        // Auto-start scanner immediately
+        startScanner();
+    }
+
+    // ---------- Status message in viewfinder ----------
+    function showScannerStatus(msg, isError) {
+        let el = document.getElementById('scanner-status-msg');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'scanner-status-msg';
+            el.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#fff;text-align:center;padding:1rem;font-size:0.85rem;z-index:5;max-width:90%;';
+            const viewfinder = document.getElementById('scanner-viewfinder');
+            if (viewfinder) {
+                viewfinder.style.position = 'relative';
+                viewfinder.appendChild(el);
+            }
+        }
+        el.style.color = isError ? '#ef4444' : '#94a3b8';
+        el.textContent = msg;
+    }
+
+    function hideScannerStatus() {
+        const el = document.getElementById('scanner-status-msg');
+        if (el) el.remove();
     }
 
     // ---------- Start / Stop ----------
     async function startScanner() {
         if (isScanning) return;
 
-        try {
-            html5QrCode = new Html5Qrcode('qr-reader');
+        showScannerStatus('Starting camera...');
 
-            const devices = await Html5Qrcode.getCameras();
-            if (!devices || devices.length === 0) {
-                showToast('No camera found. Please connect a webcam.', 'error');
+        try {
+            // Check if getUserMedia is available
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                const msg = window.location.protocol === 'file:'
+                    ? 'Camera requires a web server. Run: python3 -m http.server 8080, then open http://localhost:8080'
+                    : window.location.hostname !== 'localhost' && window.location.protocol !== 'https:'
+                        ? 'Camera requires HTTPS or localhost. Open http://localhost:8080 instead of ' + window.location.host
+                        : 'Camera API not available in this browser.';
+                showScannerStatus(msg, true);
                 return;
             }
 
-            // Prefer back camera on mobile, any camera on desktop
-            const cameraId = devices.length > 1 ? devices[devices.length - 1].id : devices[0].id;
+            // Explicitly enable all common barcode formats
+            const formatsToSupport = [
+                Html5QrcodeSupportedFormats.UPC_A,
+                Html5QrcodeSupportedFormats.UPC_E,
+                Html5QrcodeSupportedFormats.EAN_13,
+                Html5QrcodeSupportedFormats.EAN_8,
+                Html5QrcodeSupportedFormats.CODE_128,
+                Html5QrcodeSupportedFormats.CODE_39,
+                Html5QrcodeSupportedFormats.QR_CODE,
+            ];
+
+            html5QrCode = new Html5Qrcode('qr-reader', {
+                formatsToSupport,
+                verbose: false,
+                // Use native BarcodeDetector API if available (MUCH faster)
+                useBarCodeDetectorIfSupported: true
+            });
+
+            const cameraConfig = { facingMode: "environment" };
 
             await html5QrCode.start(
-                cameraId,
+                cameraConfig,
                 {
-                    fps: 10,
-                    qrbox: { width: 250, height: 150 },
-                    aspectRatio: 4 / 3,
+                    fps: 30,           // scan as fast as possible
+                    qrbox: undefined,  // scan the ENTIRE viewfinder (no small box)
+                    disableFlip: false,
                 },
-                onScanSuccess,
-                () => { } // ignore scan failures (no match yet)
+                (decodedText, decodedResult) => {
+                    console.log('📦 Barcode detected:', decodedText, decodedResult?.result?.format?.formatName);
+                    onScanSuccess(decodedText);
+                },
+                () => { } // ignore scan failures
             );
 
             isScanning = true;
-            btnStart.style.display = 'none';
-            btnStop.style.display = 'inline-flex';
+            hideScannerStatus();
+
         } catch (err) {
             console.error('Scanner start error:', err);
-            showToast('Camera error: ' + (err.message || err), 'error');
+
+            // Try fallback: camera by device ID
+            try {
+                showScannerStatus('Trying alternative camera...');
+                const devices = await Html5Qrcode.getCameras();
+                if (devices && devices.length > 0) {
+                    const formatsToSupport = [
+                        Html5QrcodeSupportedFormats.UPC_A,
+                        Html5QrcodeSupportedFormats.UPC_E,
+                        Html5QrcodeSupportedFormats.EAN_13,
+                        Html5QrcodeSupportedFormats.EAN_8,
+                        Html5QrcodeSupportedFormats.CODE_128,
+                        Html5QrcodeSupportedFormats.CODE_39,
+                        Html5QrcodeSupportedFormats.QR_CODE,
+                    ];
+                    html5QrCode = new Html5Qrcode('qr-reader', {
+                        formatsToSupport,
+                        verbose: false,
+                        useBarCodeDetectorIfSupported: true
+                    });
+                    await html5QrCode.start(
+                        devices[0].id,
+                        { fps: 30, disableFlip: false },
+                        (decodedText, decodedResult) => {
+                            console.log('📦 Barcode detected:', decodedText, decodedResult?.result?.format?.formatName);
+                            onScanSuccess(decodedText);
+                        },
+                        () => { }
+                    );
+                    isScanning = true;
+                    hideScannerStatus();
+                    return;
+                }
+            } catch (fallbackErr) {
+                console.error('Fallback camera error:', fallbackErr);
+            }
+
+            // Show detailed error
+            const errStr = String(err.message || err);
+            let userMsg = 'Camera error: ' + errStr;
+            if (errStr.includes('NotAllowed') || errStr.includes('Permission')) {
+                userMsg = 'Camera permission denied. Click the camera icon in the address bar → Allow → then refresh.';
+            } else if (errStr.includes('NotFound') || errStr.includes('DevicesNotFound')) {
+                userMsg = 'No camera found. Connect a webcam and refresh.';
+            } else if (errStr.includes('NotReadable') || errStr.includes('TrackStartError')) {
+                userMsg = 'Camera in use by another app. Close it and refresh.';
+            }
+            showScannerStatus(userMsg, true);
         }
     }
 
@@ -76,8 +176,6 @@ const Scanner = (() => {
         }
 
         isScanning = false;
-        btnStart.style.display = 'inline-flex';
-        btnStop.style.display = 'none';
     }
 
     // ---------- Scan Handler ----------
@@ -144,11 +242,11 @@ const Scanner = (() => {
         scanResultName.textContent = name;
         scanResultDetail.textContent = detail;
 
-        // Auto hide after 5s
+        // Auto hide after 4s
         clearTimeout(showScanResult._timeout);
         showScanResult._timeout = setTimeout(() => {
             scanResult.style.display = 'none';
-        }, 5000);
+        }, 4000);
     }
 
     function addRecentScan(snack) {
@@ -182,10 +280,10 @@ const Scanner = (() => {
             oscillator.type = 'sine';
             oscillator.frequency.setValueAtTime(880, ctx.currentTime);
             gain.gain.setValueAtTime(0.3, ctx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
 
             oscillator.start(ctx.currentTime);
-            oscillator.stop(ctx.currentTime + 0.2);
+            oscillator.stop(ctx.currentTime + 0.15);
         } catch (e) {
             // Audio not supported — silent fallback
         }

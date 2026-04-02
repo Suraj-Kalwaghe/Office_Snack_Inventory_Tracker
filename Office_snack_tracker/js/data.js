@@ -81,9 +81,32 @@ const SnackData = (() => {
     }
 
     // ---------- Scan / Restock ----------
+    function findByBarcodeFuzzy(snacks, barcode) {
+        // Exact match first
+        let match = snacks.find(s => s.barcode === barcode);
+        if (match) return match;
+
+        // Try stripping leading zero (EAN-13 → UPC-A)
+        if (barcode.startsWith('0') && barcode.length === 13) {
+            match = snacks.find(s => s.barcode === barcode.substring(1));
+            if (match) return match;
+        }
+
+        // Try adding leading zero (UPC-A → EAN-13)
+        if (!barcode.startsWith('0') && barcode.length === 12) {
+            match = snacks.find(s => s.barcode === '0' + barcode);
+            if (match) return match;
+        }
+
+        // Try matching without leading zeros on both sides
+        const stripped = barcode.replace(/^0+/, '');
+        match = snacks.find(s => s.barcode.replace(/^0+/, '') === stripped);
+        return match || null;
+    }
+
     function consumeOne(barcode) {
         const snacks = getAll();
-        const snack = snacks.find(s => s.barcode === barcode);
+        const snack = findByBarcodeFuzzy(snacks, barcode);
         if (!snack) return { success: false, error: 'not_found' };
         if (snack.quantity <= 0) return { success: false, error: 'out_of_stock', snack };
 
