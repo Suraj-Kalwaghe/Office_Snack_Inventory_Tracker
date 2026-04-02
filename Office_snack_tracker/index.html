@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Office Snack Bar Inventory Tracker — scan snacks, track stock levels, get low-stock alerts.">
+  <title>🍿 Snack Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <!-- ===== TOP NAV BAR ===== -->
+  <nav id="main-nav">
+    <div class="nav-brand">
+      <span class="nav-logo">🍿</span>
+      <h1>Snack Tracker</h1>
+    </div>
+    <div class="nav-tabs">
+      <button class="nav-tab active" data-view="scanner" id="tab-scanner">
+        <span class="tab-icon">📸</span>
+        <span class="tab-label">Scanner</span>
+      </button>
+      <button class="nav-tab" data-view="dashboard" id="tab-dashboard">
+        <span class="tab-icon">📊</span>
+        <span class="tab-label">Dashboard</span>
+        <span class="tab-badge" id="alert-badge" style="display:none;">0</span>
+      </button>
+      <button class="nav-tab" data-view="admin" id="tab-admin">
+        <span class="tab-icon">⚙️</span>
+        <span class="tab-label">Admin</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ===== NOTIFICATION TOAST ===== -->
+  <div id="toast-container"></div>
+
+  <!-- ===== SCANNER VIEW ===== -->
+  <section id="view-scanner" class="view active">
+    <div class="scanner-layout">
+      <div class="scanner-camera-wrapper">
+        <div class="scanner-header">
+          <h2>Scan Your Snack</h2>
+          <p>Hold the barcode in front of the camera</p>
+        </div>
+        <div id="scanner-viewfinder">
+          <div id="qr-reader"></div>
+          <div class="viewfinder-overlay">
+            <div class="viewfinder-corners"></div>
+          </div>
+        </div>
+        <div class="scanner-controls">
+          <button id="btn-start-scanner" class="btn btn-primary">
+            <span>▶</span> Start Scanner
+          </button>
+          <button id="btn-stop-scanner" class="btn btn-secondary" style="display:none;">
+            <span>⏹</span> Stop Scanner
+          </button>
+        </div>
+      </div>
+
+      <!-- Scan Result Feedback -->
+      <div id="scan-result" class="scan-result" style="display:none;">
+        <div class="scan-result-icon">✅</div>
+        <div class="scan-result-info">
+          <h3 id="scan-result-name">Item Name</h3>
+          <p id="scan-result-detail">Remaining: 0</p>
+        </div>
+      </div>
+
+      <!-- Recent Scans -->
+      <div class="recent-scans">
+        <h3>Recent Scans</h3>
+        <ul id="recent-scans-list">
+          <li class="empty-state">No scans yet — scan a snack to get started!</li>
+        </ul>
+      </div>
+
+      <!-- Manual Barcode Entry -->
+      <div class="manual-entry">
+        <h3>Manual Entry</h3>
+        <div class="manual-entry-form">
+          <input type="text" id="manual-barcode" placeholder="Type or paste barcode..." autocomplete="off">
+          <button id="btn-manual-scan" class="btn btn-primary">Submit</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== DASHBOARD VIEW ===== -->
+  <section id="view-dashboard" class="view">
+    <div class="dashboard-layout">
+      <!-- Stats Bar -->
+      <div class="stats-bar">
+        <div class="stat-card">
+          <span class="stat-number" id="stat-total">0</span>
+          <span class="stat-label">Total Items</span>
+        </div>
+        <div class="stat-card stat-warning">
+          <span class="stat-number" id="stat-low">0</span>
+          <span class="stat-label">Low Stock</span>
+        </div>
+        <div class="stat-card stat-danger">
+          <span class="stat-number" id="stat-critical">0</span>
+          <span class="stat-label">Critical</span>
+        </div>
+        <div class="stat-card stat-good">
+          <span class="stat-number" id="stat-good">0</span>
+          <span class="stat-label">Well Stocked</span>
+        </div>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="filter-bar">
+        <div class="search-box">
+          <input type="text" id="dashboard-search" placeholder="Search snacks...">
+        </div>
+        <div class="filter-chips">
+          <button class="chip active" data-filter="all">All</button>
+          <button class="chip" data-filter="critical">🔴 Critical</button>
+          <button class="chip" data-filter="low">🟡 Low</button>
+          <button class="chip" data-filter="good">🟢 Good</button>
+        </div>
+      </div>
+
+      <!-- Inventory Grid -->
+      <div id="inventory-grid" class="inventory-grid">
+        <!-- Dynamically populated -->
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== ADMIN VIEW ===== -->
+  <section id="view-admin" class="view">
+    <div class="admin-layout">
+      <!-- Add New Snack -->
+      <div class="admin-card">
+        <h2>➕ Add New Snack</h2>
+        <form id="form-add-snack" class="admin-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="snack-name">Snack Name</label>
+              <input type="text" id="snack-name" placeholder="e.g. Doritos Cool Ranch" required>
+            </div>
+            <div class="form-group">
+              <label for="snack-barcode">Barcode</label>
+              <input type="text" id="snack-barcode" placeholder="e.g. 028400064545">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="snack-category">Category</label>
+              <select id="snack-category">
+                <option value="chips">🥔 Chips & Crisps</option>
+                <option value="drinks">🥤 Drinks</option>
+                <option value="bars">🍫 Bars & Chocolate</option>
+                <option value="nuts">🥜 Nuts & Trail Mix</option>
+                <option value="fruit">🍎 Fruit & Healthy</option>
+                <option value="candy">🍬 Candy</option>
+                <option value="other">📦 Other</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="snack-emoji">Emoji Icon</label>
+              <input type="text" id="snack-emoji" placeholder="e.g. 🍕" maxlength="4">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="snack-quantity">Initial Quantity</label>
+              <input type="number" id="snack-quantity" min="0" value="20" required>
+            </div>
+            <div class="form-group">
+              <label for="snack-max">Max Capacity</label>
+              <input type="number" id="snack-max" min="1" value="30" required>
+            </div>
+            <div class="form-group">
+              <label for="snack-threshold">Low Stock Threshold</label>
+              <input type="number" id="snack-threshold" min="1" value="5" required>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Add Snack</button>
+        </form>
+      </div>
+
+      <!-- Restock Section -->
+      <div class="admin-card">
+        <h2>📦 Restock Items</h2>
+        <div class="restock-grid" id="restock-grid">
+          <!-- Dynamically populated -->
+        </div>
+      </div>
+
+      <!-- Activity Log -->
+      <div class="admin-card">
+        <h2>📋 Activity Log</h2>
+        <div class="activity-controls">
+          <button id="btn-clear-log" class="btn btn-secondary btn-sm">Clear Log</button>
+        </div>
+        <ul id="activity-log" class="activity-log">
+          <li class="empty-state">No activity yet.</li>
+        </ul>
+      </div>
+
+      <!-- Danger Zone -->
+      <div class="admin-card danger-zone">
+        <h2>⚠️ Danger Zone</h2>
+        <div class="danger-actions">
+          <button id="btn-reset-all" class="btn btn-danger">Reset All Data</button>
+          <p>This will delete all snack data and activity logs. This cannot be undone.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== LOW STOCK MODAL ===== -->
+  <div id="low-stock-modal" class="modal" style="display:none;">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>⚠️ Low Stock Alert!</h2>
+        <button class="modal-close" id="modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p>The following items are running low:</p>
+        <ul id="low-stock-list"></ul>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" id="modal-dismiss">Got it!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SCRIPTS ===== -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/scanner.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script src="js/admin.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
